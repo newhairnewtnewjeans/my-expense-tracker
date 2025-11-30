@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="zh" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>森林精靈的收支簿</title>
+    <!-- 引入 Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 D3.js for Charting -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        /* 設置 Inter 字體 */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+        
+        /* 1. 吉卜力主題色定義 */
+        :root {
+            /* Light Mode (Paper & Forest) */
+            --color-paper: #f8f5eb;   /* 奶油色紙張 */
+            --color-wood: #8b4513;    /* 舊木頭棕 (深色邊框/標題) */
+            --color-sky: #a9c9d8;     /* 柔和天空藍 (背景) */
+            --color-grass: #7a9d7d;   /* 森林綠 (主要行動) */
+            --color-gold: #f59e0b;    /* 暖黃/金 (強調色) */
+            --color-text: #4a4a4a;    /* 深灰文本 */
+            --color-delete: #d9534f;  /* 刪除紅 */
+        }
+        
+        /* 2. 深色吉卜力 (夜晚/洞穴) */
+        .dark {
+            --color-paper: #3a4750;   /* 深灰藍紙張 */
+            --color-wood: #212c36;    /* 極深木/石頭 */
+            --color-sky: #1a232e;     /* 極暗背景 (夜空) */
+            --color-grass: #69b5a2;   /* 柔和薄荷綠 */
+            --color-gold: #fcd34d;    /* 亮黃 */
+            --color-text: #ecf0f1;    /* 淺色文本 */
+            --color-delete: #ef6461;  /* 柔和紅 */
+        }
+
+        /* Base Body Style */
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: var(--color-sky);
+            color: var(--color-text);
+            min-height: 10vh;
+            padding: 2rem;
+        }
+
+        /* 3. 核心卡片的樣式：模擬筆記本或舊木牌 */
+        .ghibli-card {
+            background-color: var(--color-paper);
+            border: 4px solid var(--color-wood);
+            border-radius: 20px;
+            box-shadow: 
+                8px 8px 0px -2px rgba(139, 69, 19, 0.4), /* 木棕色陰影 */
+                -4px -4px 10px rgba(255, 255, 255, 0.8) inset; /* 柔和內光 */
+            transition: all 0.5s ease;
+        }
+        .dark .ghibli-card {
+            box-shadow: 
+                8px 8px 0px -2px rgba(0, 0, 0, 0.4), /* 暗色陰影 */
+                -2px -2px 5px rgba(255, 255, 255, 0.05) inset; /* 柔和內光 */
+        }
+        
+        /* 4. 輸入框和按鈕的設計 */
+        .ghibli-input {
+            border: 2px solid var(--color-grass);
+            background-color: #ffffff;
+            border-radius: 10px;
+            padding: 0.75rem;
+            box-shadow: 2px 2px 0px 0px rgba(122, 157, 125, 0.5);
+            color: var(--color-text);
+        }
+        .dark .ghibli-input {
+            background-color: var(--color-wood); /* 使用暗木色作為輸入背景 */
+            border-color: var(--color-grass);
+            box-shadow: 2px 2px 0px 0px rgba(0, 0, 0, 0.5);
+        }
+        .ghibli-input:focus {
+            outline: none;
+            border-color: var(--color-wood);
+            box-shadow: 3px 3px 0px 0px rgba(139, 69, 19, 0.5);
+        }
+
+        /* 5. 主要按鈕：模擬手寫的木牌 */
+        .ghibli-button {
+            background-color: var(--color-grass);
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 12px;
+            font-weight: 700;
+            text-shadow: 1px 1px 0px rgba(0, 0, 0, 0.1);
+            box-shadow: 0 4px var(--color-wood), 0 6px 10px rgba(0, 0, 0, 0.2);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .ghibli-button:hover { background-color: #6c8a6f; }
+        .ghibli-button:active {
+            transform: translateY(4px);
+            box-shadow: 0 0px var(--color-wood), 0 3px 6px rgba(0, 0, 0, 0.2);
+        }
+        .ghibli-button:disabled { opacity: 0.6; pointer-events: none; }
+
+        /* 6. 標題樣式：更有動畫感 */
+        .ghibli-title {
+            color: var(--color-wood);
+            text-shadow: 2px 2px var(--color-sky);
+            letter-spacing: 1.5px;
+        }
+        .dark .ghibli-title {
+            color: var(--color-grass);
+            text-shadow: 2px 2px var(--color-wood);
+        }
+
+        /* D3 圖表文字顏色修正 (核心修復) */
+        .d3-label { 
+            fill: var(--color-text); /* 根據主題自動調整 */
+            transition: fill 0.5s;
+        }
+
+        /* D3 Chart container sizing */
+        #chart-container { position: relative; }
+        #pie-chart { overflow: visible; }
+        
+        /* 其他修正 */
+        .overflow-x-auto::-webkit-scrollbar { height: 8px; }
+        .overflow-x-auto::-webkit-scrollbar-thumb { background-color: var(--color-wood); border-radius: 4px; }
+        .dark .overflow-x-auto::-webkit-scrollbar-thumb { background-color: var(--color-text); }
+        .category-label input[type="radio"] { display: none; }
+        
+    </style>
+</head>
+<body id="app-root">
+
+    <!-- 應用程式容器 -->
+    <div id="app-container" class="w-full max-w-5xl mx-auto">
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-10 sticky top-0 z-20 pt-2 pb-4">
+            <h1 class="text-4xl font-black ghibli-title tracking-tight" id="app-title"></h1>
+            <div class="flex space-x-3">
+                <!-- 語言切換按鈕 (簡化為圓形，繼承主題色) -->
+                <button id="lang-toggle" class="p-3 rounded-full bg-paper-light border-2 border-wood transition duration-200 shadow-md hover:shadow-lg hover:scale-105" title="語言" style="background-color: var(--color-paper); border-color: var(--color-wood);">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5" style="color: var(--color-text);"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path><path d="M2 12h20"></path></svg>
+                </button>
+                <!-- 主題切換按鈕 -->
+                <button id="theme-toggle" class="p-3 rounded-full bg-paper-light border-2 border-wood transition duration-200 shadow-md hover:shadow-lg hover:scale-105" title="主題" style="background-color: var(--color-paper); border-color: var(--color-wood);">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5" style="color: var(--color-text);"><path d="M12 3a6.364 6.364 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Session ID and Messages -->
+        <div class="mb-8 w-full">
+            <p class="text-xs mb-2" id="user-id-display" style="color: var(--color-text);"></p>
+            <div id="message-container" class="hidden p-4 rounded-xl font-semibold transition duration-300 shadow-lg border"></div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div id="main-content" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Column 1: Add Expense Form -->
+            <div class="lg:col-span-1">
+                <div class="ghibli-card p-6 md:p-8">
+                    <h2 class="text-2xl font-bold mb-6 ghibli-title border-b pb-3" id="form-title" style="border-color: var(--color-wood);"></h2>
+                    <form id="expense-form" class="space-y-5">
+                        <div>
+                            <label for="amount" id="label-amount" class="block text-sm font-medium mb-1" style="color: var(--color-text);"></label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-1/2 transform -translate-y-1/2 font-bold" style="color: var(--color-grass);">$</span>
+                                <input type="number" id="amount" name="amount" class="ghibli-input w-full pl-6 pr-3 shadow-inner" placeholder="0.00" step="0.01" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="date" id="label-date" class="block text-sm font-medium mb-1" style="color: var(--color-text);"></label>
+                            <input type="date" id="date" name="date" class="ghibli-input w-full shadow-inner" required>
+                        </div>
+                        <div>
+                            <label id="label-category" class="block text-sm font-medium mb-2" style="color: var(--color-text);"></label>
+                            <div id="category-radios" class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                <!-- Category radio buttons rendered here -->
+                            </div>
+                        </div>
+                        <div>
+                            <label for="description" id="label-description" class="block text-sm font-medium mb-1" style="color: var(--color-text);"></label>
+                            <input type="text" id="description" name="description" class="ghibli-input w-full shadow-inner" placeholder="e.g., Coffee at Starbucks">
+                        </div>
+                        <button type="submit" id="submit-button" class="ghibli-button w-full py-3 mt-4 flex items-center justify-center space-x-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                            <span id="submit-text"></span>
+                        </button>
+                    </form>
+                    <p id="auth-message-form" class="text-center mt-4 text-sm font-medium hidden" style="color: var(--color-delete);"></p>
+                </div>
+            </div>
+
+            <!-- Column 2: Summaries and Reports (Lg 2/3 width) -->
+            <div class="lg:col-span-2 space-y-8">
+                <!-- Monthly Summary Card -->
+                <div class="ghibli-card p-6 md:p-8">
+                    <h2 class="text-xl font-bold mb-4 ghibli-title" id="summary-title"></h2>
+                    <p id="monthly-total" class="text-5xl font-extrabold transition-all duration-300 tracking-tight" style="color: var(--color-delete);"></p>
+                    <p id="total-spent-label" class="text-sm mt-1" style="color: var(--color-text);"></p>
+
+                    <div class="mt-8">
+                        <h3 class="font-bold text-lg mb-4 border-b pb-2 ghibli-title" id="report-title" style="border-color: var(--color-wood);"></h3>
+                        <!-- D3 Chart container -->
+                        <div id="chart-container" class="w-full flex justify-center items-center h-[350px]">
+                            <svg id="pie-chart" width="100%" height="100%"></svg>
+                            <!-- 顯示沒有資料的訊息 -->
+                            <p id="no-data-message" class="hidden absolute text-center py-12" style="color: var(--color-text);"></p>
+                        </div>
+                    </div>
+
+                    <button id="archive-button" class="ghibli-button w-full py-3 mt-6 flex items-center justify-center space-x-2" style="background-color: var(--color-gold); box-shadow: 0 4px var(--color-wood), 0 6px 10px rgba(0, 0, 0, 0.2);" onMouseOver="this.style.backgroundColor='#e8b13c';" onMouseOut="this.style.backgroundColor='var(--color-gold)';" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.29 13.5-3.5 3.5-2-2"/></svg>
+                        <span id="archive-label"></span>
+                    </button>
+                </div>
+
+                <!-- Past Reports Card -->
+                <div class="ghibli-card p-6 md:p-8">
+                    <h2 class="text-xl font-bold mb-4 border-b pb-3 ghibli-title" id="reports-title" style="border-color: var(--color-wood);"></h2>
+                    <ul id="past-reports-list" class="space-y-4">
+                        <!-- Past reports rendered here -->
+                    </ul>
+                    <p id="no-reports-message" class="p-4 text-center border-dashed rounded-lg hidden" style="color: var(--color-text); border-color: var(--color-wood);"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Expense History (Full Width) -->
+        <div class="ghibli-card p-6 md:p-8 mt-10">
+            <h2 class="text-2xl font-bold mb-6 ghibli-title" id="history-title"></h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y" style="border-color: var(--color-wood);">
+                    <thead>
+                        <tr id="history-header" class="text-left text-xs font-semibold uppercase tracking-wider" style="color: var(--color-wood); background-color: rgba(139, 69, 19, 0.1);">
+                            <!-- Table headers rendered here -->
+                        </tr>
+                    </thead>
+                    <tbody id="expense-history-body" class="divide-y" style="border-color: rgba(139, 69, 19, 0.1);">
+                        <!-- Expense rows rendered here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for Confirmation/Alert (Replacing window.confirm/alert) -->
+    <div id="custom-modal" class="fixed inset-0 bg-gray-900 bg-opacity-70 flex items-center justify-center z-50 transition-opacity duration-300 opacity-0 pointer-events-none">
+        <div class="ghibli-card p-8 w-full max-w-sm text-center transform transition-transform duration-300 scale-90">
+            <h3 id="modal-title" class="text-xl font-bold mb-4 ghibli-title">確認</h3>
+            <p id="modal-message" class="mb-6" style="color: var(--color-text);"></p>
+            <div class="flex justify-center space-x-4">
+                <button id="modal-cancel" class="py-2 px-4 rounded-xl font-semibold transition" style="background-color: #d1d5db; color: #4a4a4a;">取消</button>
+                <button id="modal-confirm" class="ghibli-button py-2 px-4">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase Imports for Cloud Sync -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, query, onSnapshot, addDoc, serverTimestamp, doc, deleteDoc, writeBatch, getDocs, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 設定 Firebase Debug 日誌
+        setLogLevel('Debug');
+
+        // --- CONFIGURATION ---
+        // 檢查是否為本地運行模式 (當 Canvas 環境變數缺失時為 True)
+        // **在 Canvas 環境中，此變數將為 False，啟用雲端同步**
+        const isLocalRun = typeof __firebase_config === 'undefined';
+        
+        const rawAppId = typeof __app_id !== 'undefined' ? __app_id : 'default-expense-tracker-app';
+        const appId = rawAppId.replace(/\//g, '-').replace(/\./g, '_');
+
+        // 設置 Firebase 配置。本地運行時使用假配置，雲端運行時使用 __firebase_config
+        const firebaseConfig = isLocalRun ? 
+            { apiKey: "LOCAL_DUMMY", authDomain: "dummy.firebaseapp.com", projectId: "local-dev-project" } : 
+            JSON.parse(__firebase_config);
+        
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        const CATEGORIES = [
+            { id: 'Traffic', en: 'Traffic', zh: '交通', icon: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 17H5a2 2 0 0 0-2 2V4h18V6"/><path d="m14 17 6-4-6-4"/></svg>' }, 
+            { id: 'Food', en: 'Food & Drink', zh: '飲食', icon: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v2"/><path d="M7 7v2"/><path d="M7 11v11h2c4.71 0 7-5 7-5V2"/></svg>' }, 
+            { id: 'Entertainment', en: 'Entertainment', zh: '娛樂', icon: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/></svg>' }, 
+            { id: 'Others', en: 'Others', zh: '其他', icon: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>' }
+        ];
+        
+        const LANGUAGES = {
+            'en': {
+                title: 'The Forest Spirit’s Ledger',
+                addExpense: 'Record a New Expenditure',
+                date: 'Date',
+                amount: 'Amount',
+                description: 'Observation (Optional)',
+                category: 'Category',
+                submit: 'Record Entry',
+                monthlySummary: 'Current Moon Cycle Summary',
+                totalSpent: 'Total Leaves Spent',
+                noData: 'No movements recorded this moon cycle.',
+                history: 'Ledger Entries',
+                monthlyReport: 'Category Breakdown',
+                reports: 'Past Moon Cycle Archives',
+                archiveCurrentMonth: 'Archive & Begin New Cycle',
+                archiveSuccess: 'Current cycle archived successfully!',
+                currentUserId: 'Fairy ID',
+                confirmArchive: 'Are you sure you want to archive all entries for the current cycle and begin anew?',
+                deleteExpense: 'Vanish',
+                deleteConfirm: 'Are you sure you want to make this entry vanish?',
+                authLoading: 'Cloud Sync: Authentication required.', // 雲端模式的訊息
+                authLocal: 'Local Mode: Data saved to this browser.', // 本地模式的訊息
+                Traffic: 'Wing & Path',
+                Food: 'Nourishment',
+                Entertainment: 'Rejoicing',
+                Others: 'Other Mysteries',
+                noReports: 'No past archives available.',
+                modalConfirmTitle: 'Confirm Action',
+                modalArchiveMsg: 'Are you sure you want to archive all records for the current period?',
+                modalDeleteMsg: 'Are you sure you want to permanently delete this record?',
+            },
+            'zh': {
+                title: '森林精靈的收支簿',
+                addExpense: '新增支出紀錄',
+                date: '日期',
+                amount: '金額',
+                description: '描述 (可選)',
+                category: '類別',
+                submit: '紀錄支出',
+                monthlySummary: '本月摘要',
+                totalSpent: '總支出',
+                noData: '本月尚無任何支出紀錄。',
+                history: '支出紀錄清單',
+                monthlyReport: '每月類別細項',
+                reports: '過往月份報告',
+                archiveCurrentMonth: '歸檔並重設本月',
+                archiveSuccess: '本月支出已成功歸檔！',
+                currentUserId: '精靈 ID',
+                confirmArchive: '您確定要歸檔本月所有支出並重設紀錄嗎？',
+                deleteExpense: '刪除',
+                deleteConfirm: '您確定要刪除這筆支出嗎？',
+                authLoading: '雲端同步：需要身份驗證。', // 雲端模式的訊息
+                authLocal: '本地模式：資料儲存在此瀏覽器。', // 本地模式的訊息
+                Traffic: '交通',
+                Food: '飲食',
+                Entertainment: '娛樂',
+                Others: '其他',
+                noReports: '尚無任何過往報告。',
+                modalConfirmTitle: '確認操作',
+                modalArchiveMsg: '您確定要歸檔本期所有紀錄嗎？',
+                modalDeleteMsg: '您確定要永久刪除這筆紀錄嗎？',
+            }
+        };
+
+        // --- GLOBAL STATE & FIREBASE SETUP ---
+        const state = {
+            userId: null,
+            isAuthReady: false,
+            expenses: [], // 支出紀錄 (本月)
+            reports: [],   // 過往報告 (已歸檔月份)
+            theme: localStorage.getItem('theme') || 'light', 
+            lang: localStorage.getItem('lang') || 'zh', 
+            chartInstance: null,
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        let unsubscribers = [];
+
+        // ====================================================================
+        // 本地儲存 (localStorage) 相關功能 - 僅作為本地模式的後備
+        // --------------------------------------------------------------------
+        
+        const EXPENSES_KEY = 'ghibli_expenses_local';
+        const REPORTS_KEY = 'ghibli_reports_local';
+
+        function saveLocalData() {
+            if (!isLocalRun) return; 
+            try {
+                localStorage.setItem(EXPENSES_KEY, JSON.stringify(state.expenses));
+                localStorage.setItem(REPORTS_KEY, JSON.stringify(state.reports));
+            } catch (error) {
+                console.error("Failed to save data to localStorage:", error);
+            }
+        }
+
+        function loadLocalData() {
+            if (!isLocalRun) return; 
+            try {
+                const localExpenses = localStorage.getItem(EXPENSES_KEY);
+                if (localExpenses) {
+                    state.expenses = JSON.parse(localExpenses);
+                    state.expenses.forEach(exp => {
+                        if (!exp.id) exp.id = 'local-' + crypto.randomUUID();
+                    });
+                }
+                const localReports = localStorage.getItem(REPORTS_KEY);
+                if (localReports) {
+                    state.reports = JSON.parse(localReports);
+                }
+                updateUI();
+            } catch (error) {
+                console.error("Failed to load or parse data from localStorage:", error);
+                state.expenses = [];
+                state.reports = [];
+                updateUI();
+            }
+        }
+        
+        // ====================================================================
+
+
+        // --- CUSTOM MODAL UTILITY (Replaces window.confirm/alert) ---
+        function customConfirm(message, confirmText, callback) {
+            const modal = document.getElementById('custom-modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalMessage = document.getElementById('modal-message');
+            const modalConfirm = document.getElementById('modal-confirm');
+            const modalCancel = document.getElementById('modal-cancel');
+            
+            modalTitle.textContent = LANGUAGES[state.lang].modalConfirmTitle;
+            modalMessage.textContent = message;
+            modalConfirm.textContent = confirmText;
+
+            // Show modal
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            modal.querySelector('.ghibli-card').classList.remove('scale-90');
+            modal.querySelector('.ghibli-card').classList.add('scale-100');
+
+            const handleConfirm = () => {
+                cleanup();
+                callback(true);
+            };
+
+            const handleCancel = () => {
+                cleanup();
+                callback(false);
+            };
+
+            const cleanup = () => {
+                modalConfirm.removeEventListener('click', handleConfirm);
+                modalCancel.removeEventListener('click', handleCancel);
+                modal.classList.add('opacity-0', 'pointer-events-none');
+                modal.querySelector('.ghibli-card').classList.add('scale-90');
+            };
+
+            modalConfirm.addEventListener('click', handleConfirm);
+            modalCancel.addEventListener('click', handleCancel);
+        }
+
+        // 顯示訊息 (使用 Ghibli 顏色)
+        function showMessage(msg, type = 'success') {
+            const container = document.getElementById('message-container');
+            container.textContent = msg;
+            
+            // 清除所有相關 class 和樣式
+            container.className = 'p-4 rounded-xl font-semibold transition duration-300 shadow-lg border';
+            container.classList.remove('hidden');
+            
+            if (type === 'success') {
+                container.style.backgroundColor = state.theme === 'dark' ? 'rgba(105, 181, 162, 0.2)' : 'rgba(122, 157, 125, 0.2)'; // 柔和的綠色背景
+                container.style.color = state.theme === 'dark' ? '#69b5a2' : '#4a694a'; 
+                container.style.borderColor = state.theme === 'dark' ? '#69b5a2' : '#7a9d7d';
+            } else { // error
+                container.style.backgroundColor = state.theme === 'dark' ? 'rgba(239, 100, 97, 0.2)' : 'rgba(217, 83, 79, 0.2)'; // 柔和的紅色背景
+                container.style.color = state.theme === 'dark' ? '#ef6461' : '#d9534f';
+                container.style.borderColor = state.theme === 'dark' ? '#ef6461' : '#d9534f';
+            }
+
+            setTimeout(() => {
+                container.classList.add('hidden');
+                container.textContent = '';
+            }, 4000);
+        }
+
+        // --- RENDERING LOGIC ---
+
+        function updateUI() {
+            const t = LANGUAGES[state.lang];
+            const darkMode = state.theme === 'dark';
+            const themeToggleIcon = document.getElementById('theme-toggle').querySelector('svg');
+            
+            // 存儲語言和主題
+            localStorage.setItem('theme', state.theme);
+            localStorage.setItem('lang', state.lang);
+
+            // 1. Theme and Base Body Class
+            document.documentElement.classList.toggle('dark', darkMode);
+            
+            // 2. Translations
+            document.getElementById('app-title').textContent = t.title;
+            document.getElementById('form-title').textContent = t.addExpense;
+            document.getElementById('label-amount').textContent = t.amount;
+            document.getElementById('label-date').textContent = t.date;
+            document.getElementById('label-category').textContent = t.category;
+            document.getElementById('label-description').textContent = t.description;
+            document.getElementById('submit-text').textContent = t.submit;
+            document.getElementById('summary-title').textContent = t.monthlySummary;
+            document.getElementById('total-spent-label').textContent = t.totalSpent;
+            document.getElementById('report-title').textContent = t.monthlyReport;
+            document.getElementById('reports-title').textContent = t.reports;
+            document.getElementById('archive-label').textContent = t.archiveCurrentMonth;
+            document.getElementById('history-title').textContent = t.history;
+            document.getElementById('no-data-message').textContent = t.noData;
+            document.getElementById('no-reports-message').textContent = t.noReports;
+            
+            // Placeholder for description
+            document.getElementById('description').placeholder = state.lang === 'en' ? 'e.g., Forest mushroom purchase' : '例如：購買森林蘑菇';
+            
+            // Theme Toggle Icon
+            themeToggleIcon.innerHTML = darkMode ? '<path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>' : '<path d="M12 3a6.364 6.364 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>';
+            
+            // User ID and Auth Status Display
+            const userIdDisplay = document.getElementById('user-id-display');
+            const authMessageForm = document.getElementById('auth-message-form');
+            const userIdColor = state.theme === 'dark' ? '#69b5a2' : '#7a9d7d';
+            
+            let displayId, statusMessage;
+
+            if (isLocalRun) {
+                // 純本地模式
+                const localId = localStorage.getItem('localUserId') || (state.lang === 'zh' ? '本地精靈' : 'Local Fairy');
+                displayId = localId;
+                statusMessage = t.authLocal;
+            } else {
+                // 雲端同步模式
+                if (state.userId) {
+                    displayId = state.userId;
+                    statusMessage = t.currentUserId;
+                } else {
+                    displayId = t.authLoading;
+                    statusMessage = t.authLoading;
+                }
+            }
+
+            // 更新精靈 ID 顯示
+            userIdDisplay.innerHTML = `${t.currentUserId}: <span class="font-mono text-xs break-all" style="color: ${userIdColor};">${displayId}</span>`;
+
+            // 處理認證狀態的顯示 (當雲端模式未就緒時)
+            const isFormEnabled = state.userId || isLocalRun;
+            if (!isFormEnabled) {
+                authMessageForm.textContent = statusMessage;
+                authMessageForm.classList.remove('hidden');
+            } else {
+                authMessageForm.classList.add('hidden');
+            }
+            
+            // Disable inputs if not authenticated
+            const formInputs = document.querySelectorAll('#expense-form input, #expense-form button, #archive-button');
+            formInputs.forEach(input => input.disabled = !isFormEnabled);
+
+            // 3. Render Categories Radio Buttons
+            renderCategoryRadios(t);
+
+            // 4. Data Processing (Monthly Summary & Breakdown)
+            const currentMonth = new Date().toISOString().substring(0, 7);
+            const currentMonthData = state.expenses.filter(exp => exp.date && exp.date.startsWith(currentMonth));
+            const monthlyTotal = currentMonthData.reduce((sum, exp) => sum + (exp.amount || 0), 0);
+            document.getElementById('monthly-total').textContent = `$${monthlyTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+            
+            // 啟用/禁用歸檔按鈕
+            document.getElementById('archive-button').disabled = !isFormEnabled || monthlyTotal === 0;
+
+            const breakdown = currentMonthData.reduce((acc, exp) => {
+                const cat = exp.category;
+                acc[cat] = (acc[cat] || 0) + (exp.amount || 0);
+                return acc;
+            }, {});
+
+            const chartData = Object.entries(breakdown).map(([category, total]) => ({
+                name: CATEGORIES.find(c => c.id === category)?.[state.lang] || category,
+                value: total,
+            }));
+            
+            // 5. Render D3 Pie Chart
+            renderPieChart(chartData, darkMode);
+
+            // 6. Render Expense History Table
+            renderExpenseHistory(t);
+
+            // 7. Render Past Reports
+            renderPastReports(t);
+        }
+        
+        // Render Category Radio Buttons (Implementation omitted for brevity, assumed correct)
+        function renderCategoryRadios(t) {
+             const container = document.getElementById('category-radios');
+            container.innerHTML = '';
+            
+            const GRASS_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-grass').trim();
+            const PAPER_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-paper').trim();
+            const WOOD_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-wood').trim();
+            const TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-text').trim();
+
+            const UNSELECTED_CLASSES = 'shadow-sm';
+            const SELECTED_CLASSES = 'scale-[1.03] shadow-lg';
+            const BASE_CLASSES = 'category-label flex flex-col items-center justify-center p-3 rounded-xl cursor-pointer transition-all duration-300 border-2 hover:scale-[1.02] space-y-1 ring-1 ring-transparent';
+
+            let selectedValue = document.querySelector('#expense-form input[name="category"]:checked')?.value || CATEGORIES[0]?.id;
+            
+            const isFormEnabled = state.userId || isLocalRun;
+
+            CATEGORIES.forEach(cat => {
+                const isChecked = cat.id === selectedValue;
+                const label = document.createElement('label');
+                
+                const disabledClasses = !isFormEnabled ? 'opacity-50 cursor-not-allowed hover:scale-100' : '';
+                
+                label.className = `${BASE_CLASSES} ${isChecked ? SELECTED_CLASSES : UNSELECTED_CLASSES} ${disabledClasses}`;
+                label.style.backgroundColor = isChecked ? 'rgba(122, 157, 125, 0.1)' : PAPER_COLOR;
+                label.style.borderColor = isChecked ? GRASS_COLOR : WOOD_COLOR;
+                label.style.color = isChecked ? GRASS_COLOR : TEXT_COLOR;
+
+                label.innerHTML = `
+                    <input type="radio" name="category" value="${cat.id}" ${isChecked ? 'checked' : ''} ${!isFormEnabled ? 'disabled' : ''}>
+                    <span style="color: ${isChecked ? GRASS_COLOR : TEXT_COLOR};">${cat.icon}</span>
+                    <span class="text-xs font-semibold mt-1">${t[cat.id]}</span>
+                `;
+                
+                if (isFormEnabled) {
+                    label.querySelector('input').addEventListener('change', () => {
+                         document.querySelectorAll('.category-label').forEach(l => {
+                            l.classList.remove(...SELECTED_CLASSES.split(' '));
+                            l.classList.add(...UNSELECTED_CLASSES.split(' '));
+                            l.style.backgroundColor = PAPER_COLOR;
+                            l.style.borderColor = WOOD_COLOR;
+                            l.style.color = TEXT_COLOR;
+                            l.querySelector('span:first-child').style.color = TEXT_COLOR;
+                         });
+                         
+                         label.classList.remove(...UNSELECTED_CLASSES.split(' '));
+                         label.classList.add(...SELECTED_CLASSES.split(' '));
+                         label.style.backgroundColor = 'rgba(122, 157, 125, 0.1)';
+                         label.style.borderColor = GRASS_COLOR;
+                         label.style.color = GRASS_COLOR;
+                         label.querySelector('span:first-child').style.color = GRASS_COLOR;
+                    });
+                }
+                
+                container.appendChild(label);
+            });
+        }
+
+
+        // Render D3 Pie Chart (Implementation omitted for brevity, assumed correct)
+        function renderPieChart(data, darkMode) {
+            const svg = d3.select("#pie-chart");
+            svg.selectAll("*").remove(); 
+            
+            const noDataMessage = document.getElementById('no-data-message');
+            const totalSpent = data.reduce((sum, d) => sum + d.value, 0);
+            
+            if (!data || data.length === 0 || totalSpent === 0) {
+                noDataMessage.classList.remove('hidden');
+                const container = document.getElementById('chart-container');
+                noDataMessage.style.top = `${container.offsetHeight / 2}px`;
+                noDataMessage.style.left = `${container.offsetWidth / 2}px`;
+                noDataMessage.style.transform = 'translate(-50%, -50%)';
+                return;
+            }
+            noDataMessage.classList.add('hidden');
+
+            const width = document.getElementById('chart-container').offsetWidth;
+            const height = 350;
+            const radius = Math.min(width, height) / 2 * 0.9;
+            const WOOD_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-wood').trim();
+            
+            svg.attr("viewBox", `0 0 ${width} ${height}`)
+               .attr("preserveAspectRatio", "xMidYMid meet");
+
+            const g = svg.append("g")
+                .attr("transform", `translate(${width / 2}, ${height / 2})`);
+
+            const ghibliColors = [
+                '#7a9d7d', // Grass Green
+                '#a9c9d8', // Sky Blue
+                '#f59e0b', // Gold Yellow
+                '#d9534f', // Soft Red
+                '#8b4513', // Wood Brown
+                '#b39bc8', // Lavender
+            ];
+                
+            const color = d3.scaleOrdinal(ghibliColors);
+
+            const pie = d3.pie()
+                .sort(null)
+                .value(d => d.value);
+
+            const arc = d3.arc()
+                .innerRadius(radius * 0.4) 
+                .outerRadius(radius);
+            
+            const arcs = g.selectAll(".arc")
+                .data(pie(data.filter(d => d.value > 0))) 
+                .enter().append("g")
+                .attr("class", "arc");
+
+            arcs.append("path")
+                .attr("d", arc)
+                .attr("fill", d => color(d.data.name))
+                .attr("stroke", WOOD_COLOR) 
+                .style("stroke-width", "3px")
+                .transition()
+                .duration(750)
+                .attrTween("d", function(d) {
+                    const i = d3.interpolate({startAngle: d.startAngle, endAngle: d.startAngle}, d);
+                    return function(t) {
+                        return arc(i(t));
+                    }
+                });
+                
+            g.append("text")
+                .attr("text-anchor", "middle")
+                .attr("dy", "-0.35em")
+                .attr("class", "d3-label")
+                .style("font-size", "1.8rem")
+                .style("font-weight", "800")
+                .text(`$${totalSpent.toLocaleString('en-US', { maximumFractionDigits: 0 })}`);
+
+            g.append("text")
+                .attr("text-anchor", "middle")
+                .attr("dy", "1.2em")
+                .attr("class", "d3-label")
+                .style("font-size", "0.875rem")
+                .style("font-weight", "500")
+                .text(LANGUAGES[state.lang].totalSpent);
+
+            
+            const legend = g.append("g")
+                .attr("class", "legend")
+                .attr("transform", `translate(${width / 2 - radius - 20}, ${-radius})`); 
+
+            const legendItem = legend.selectAll(".legend-item")
+                .data(data.filter(d => d.value > 0))
+                .enter().append("g")
+                .attr("class", "legend-item cursor-pointer")
+                .attr("transform", (d, i) => `translate(${width * 0.1}, ${i * 25 + 20})`); 
+
+            legendItem.append("rect")
+                .attr("x", 0)
+                .attr("y", 0)
+                .attr("width", 10)
+                .attr("height", 10)
+                .attr("rx", 2)
+                .attr("ry", 2)
+                .style("fill", d => color(d.name));
+
+            legendItem.append("text")
+                .attr("x", 15)
+                .attr("y", 9)
+                .attr("class", "text-sm d3-label") 
+                .style("font-size", "0.875rem")
+                .text(d => `${d.name}: ${((d.value / totalSpent) * 100).toFixed(1)}%`);
+        }
+
+
+        // Render Expense History Table (Implementation omitted for brevity, assumed correct)
+        function renderExpenseHistory(t) {
+            const headerRow = document.getElementById('history-header');
+            headerRow.innerHTML = `
+                <th class="px-6 py-4">${t.date}</th>
+                <th class="px-6 py-4">${t.category}</th>
+                <th class="px-6 py-4">${t.description}</th>
+                <th class="px-6 py-4 text-right">${t.amount}</th>
+                <th class="px-6 py-4 text-right"></th>
+            `;
+
+            const body = document.getElementById('expense-history-body');
+            body.innerHTML = '';
+            
+            // 排序: 先按日期降序，再按創建時間降序
+            const sortedExpenses = [...state.expenses].sort((a, b) => {
+                const dateA = new Date(a.date);
+                const dateB = new Date(b.date);
+                if (dateB.getTime() !== dateA.getTime()) {
+                    return dateB.getTime() - dateA.getTime();
+                }
+                // 處理 createdAt (Firebase) 或 timeSinceEpoch (本地)
+                const timeA = a.createdAt?.seconds ? a.createdAt.seconds : (a.timeSinceEpoch || 0) / 1000;
+                const timeB = b.createdAt?.seconds ? b.createdAt.seconds : (b.timeSinceEpoch || 0) / 1000;
+                return timeB - timeA;
+            });
+
+            const DELETE_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-delete').trim();
+            const TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-text').trim();
+            
+            const isFormEnabled = state.userId || isLocalRun;
+
+            sortedExpenses.forEach(exp => {
+                const row = document.createElement('tr');
+                row.className = 'transition-colors duration-150 hover:bg-opacity-50';
+                row.style.backgroundColor = 'transparent';
+                
+                const categoryObj = CATEGORIES.find(cat => cat.id === exp.category);
+                const categoryName = categoryObj?.[state.lang] || exp.category;
+                const categoryIcon = categoryObj?.icon || '';
+                
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm" style="color: ${TEXT_COLOR};">${exp.date}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <div class="flex items-center space-x-2" style="color: ${TEXT_COLOR};">
+                            <span style="color: var(--color-grass);">${categoryIcon}</span>
+                            <span>${categoryName}</span>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 text-sm max-w-xs truncate" style="color: ${TEXT_COLOR}; opacity: 0.7;">${exp.description || '-'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-right font-bold text-base" style="color: ${DELETE_COLOR};">
+                        $${(exp.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        <button
+                            data-id="${exp.id}"
+                            class="delete-button p-2 rounded-full transition duration-150 disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="${t.deleteExpense}"
+                            style="color: ${DELETE_COLOR};"
+                            onMouseOver="this.style.backgroundColor='rgba(217, 83, 79, 0.1)';"
+                            onMouseOut="this.style.backgroundColor='transparent';"
+                            ${!isFormEnabled ? 'disabled' : ''}
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                        </button>
+                    </td>
+                `;
+                body.appendChild(row);
+            });
+            
+            body.querySelectorAll('.delete-button').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const expenseId = e.currentTarget.getAttribute('data-id');
+                    handleDeleteExpense(expenseId);
+                });
+            });
+        }
+        
+        // Render Past Reports List (Implementation omitted for brevity, assumed correct)
+        function renderPastReports(t) {
+            const list = document.getElementById('past-reports-list');
+            const noReportsMessage = document.getElementById('no-reports-message');
+            list.innerHTML = '';
+            
+            const TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-text').trim();
+            const DELETE_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-delete').trim();
+            const PAPER_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-paper').trim();
+            
+            if (state.reports.length === 0) {
+                 noReportsMessage.classList.remove('hidden');
+                 return;
+            }
+            noReportsMessage.classList.add('hidden');
+            
+            // 報告按月份降序排序
+            state.reports.sort((a, b) => (new Date(b.month + '-01')) - (new Date(a.month + '-01')));
+
+            state.reports.forEach(report => {
+                const item = document.createElement('li');
+                item.className = 'flex justify-between items-center p-4 rounded-xl transition-colors duration-150 shadow-sm border';
+                item.style.backgroundColor = PAPER_COLOR; // 使用紙張色
+                item.style.borderColor = 'rgba(139, 69, 19, 0.2)'; // 柔和邊框
+                
+                item.innerHTML = `
+                    <span class="font-semibold" style="color: ${TEXT_COLOR};">${report.month}</span>
+                    <span class="font-extrabold text-lg" style="color: ${DELETE_COLOR};">$${report.totalSpent.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+
+        // --- EVENT HANDLERS (LOGIC) ---
+        
+        // Expense Submission
+        async function handleAddExpense(e) {
+            e.preventDefault();
+            const t = LANGUAGES[state.lang];
+            
+            const isFormEnabled = state.userId || isLocalRun;
+            if (!isFormEnabled) {
+                showMessage(isLocalRun ? t.authLocal : t.authLoading, 'error');
+                return;
+            }
+
+            const form = e.target;
+            const amount = parseFloat(form.amount.value);
+            const date = form.date.value;
+            const category = form.category.value;
+            const description = form.description.value.trim();
+
+            if (isNaN(amount) || amount <= 0) {
+                showMessage(state.lang === 'en' ? 'Please enter a valid amount.' : '請輸入有效金額。', 'error');
+                return;
+            }
+
+            try {
+                if (isLocalRun) {
+                     // **本地模式**：寫入 localStorage
+                     const newExpense = {
+                        id: 'local-' + crypto.randomUUID(),
+                        amount: amount,
+                        date: date,
+                        category: category,
+                        description: description,
+                        timeSinceEpoch: Date.now(), 
+                     };
+                     state.expenses.push(newExpense);
+                     saveLocalData(); 
+                     updateUI();
+                } else {
+                    // **雲端同步模式**：寫入 Firebase Firestore
+                    await addDoc(collection(db, `artifacts/${appId}/users/${state.userId}/expenses`), {
+                        amount: amount,
+                        date: date,
+                        category: category,
+                        description: description,
+                        createdAt: serverTimestamp(), // 使用服務器時間戳記進行排序
+                    });
+                }
+
+
+                form.amount.value = '';
+                form.description.value = '';
+                
+                showMessage(t.submit + (state.lang === 'zh' ? '成功!' : ' success!'), 'success'); 
+            } catch (error) {
+                console.error("Error adding document: ", error);
+                showMessage(state.lang === 'en' ? 'Failed to record expense.' : '記錄支出失敗。', 'error');
+            }
+        }
+        
+        // Expense Deletion
+        function handleDeleteExpense(id) {
+            const t = LANGUAGES[state.lang];
+            const isFormEnabled = state.userId || isLocalRun;
+
+            customConfirm(t.modalDeleteMsg, t.deleteExpense, async (confirmed) => {
+                if (!confirmed || !isFormEnabled) return;
+                
+                try {
+                    if (isLocalRun) {
+                        // **本地模式**：過濾陣列並寫回 localStorage
+                        state.expenses = state.expenses.filter(exp => exp.id !== id);
+                        saveLocalData(); 
+                        updateUI();
+                    } else {
+                        // **雲端同步模式**：刪除 Firestore 文件
+                        const expenseRef = doc(db, `artifacts/${appId}/users/${state.userId}/expenses`, id);
+                        await deleteDoc(expenseRef);
+                    }
+                    
+                    showMessage(t.deleteExpense + (state.lang === 'zh' ? '成功!' : ' success!'), 'success');
+                } catch (error) {
+                    console.error("Error deleting document: ", error);
+                    showMessage(state.lang === 'en' ? 'Failed to delete expense.' : '刪除支出失敗。', 'error');
+                }
+            });
+        }
+
+        // Monthly Archive
+        function handleArchiveMonth() {
+            const t = LANGUAGES[state.lang];
+            const isFormEnabled = state.userId || isLocalRun;
+            
+            customConfirm(t.modalArchiveMsg, t.archiveCurrentMonth, async (confirmed) => {
+                if (!confirmed || !isFormEnabled) return;
+            
+                const currentMonthKey = new Date().toISOString().substring(0, 7);
+                const currentMonthData = state.expenses.filter(exp => exp.date && exp.date.startsWith(currentMonthKey));
+                const monthlySummary = currentMonthData.reduce((sum, exp) => sum + (exp.amount || 0), 0);
+                
+                if (monthlySummary === 0 || currentMonthData.length === 0) {
+                    showMessage(state.lang === 'en' ? 'No expenses to archive for the current month.' : '本月沒有需要歸檔的支出。', 'error');
+                    return;
+                }
+                
+                const breakdown = currentMonthData.reduce((acc, exp) => {
+                    const cat = exp.category;
+                    acc[cat] = (acc[cat] || 0) + (exp.amount || 0);
+                    return acc;
+                }, {});
+                const categoryBreakdown = Object.entries(breakdown).map(([category, total]) => ({ category, total }));
+
+                try {
+                    if (isLocalRun) {
+                        // **本地模式**：直接更新狀態並持久化
+                        const reportData = {
+                            month: currentMonthKey,
+                            totalSpent: monthlySummary,
+                            categoryBreakdown: categoryBreakdown,
+                        };
+                        state.reports.push(reportData);
+                        state.expenses = state.expenses.filter(exp => !exp.date.startsWith(currentMonthKey));
+                        
+                        saveLocalData(); 
+                        updateUI();
+                    } else {
+                        // **雲端同步模式**：使用 Firestore 批次操作 (Batch) 確保原子性
+                        const expensePath = `artifacts/${appId}/users/${state.userId}/expenses`;
+                        const reportPath = `artifacts/${appId}/users/${state.userId}/monthlyReports`;
+                        
+                        const batch = writeBatch(db);
+                        const reportRef = doc(db, reportPath, currentMonthKey);
+                        
+                        // 1. 設置報告文件
+                        batch.set(reportRef, {
+                            month: currentMonthKey,
+                            totalSpent: monthlySummary,
+                            categoryBreakdown: categoryBreakdown,
+                            archivedAt: serverTimestamp()
+                        });
+
+                        // 2. 刪除本月所有支出文件
+                        const q = query(collection(db, expensePath));
+                        const snapshot = await getDocs(q);
+                        snapshot.forEach(doc => {
+                            if (doc.data().date && doc.data().date.startsWith(currentMonthKey)) {
+                                batch.delete(doc.ref);
+                            }
+                        });
+
+                        await batch.commit(); // 執行所有操作
+                    }
+                    
+                    showMessage(t.archiveSuccess, 'success');
+                } catch (error) {
+                    console.error("Error archiving data:", error);
+                    showMessage(state.lang === 'en' ? 'Failed to archive data.' : '歸檔資料失敗。', 'error');
+                }
+            });
+        }
+
+
+        // --- INITIALIZATION AND LISTENERS ---
+
+        function setupListeners() {
+            // Language Toggle
+            document.getElementById('lang-toggle').addEventListener('click', () => {
+                state.lang = state.lang === 'en' ? 'zh' : 'en';
+                updateUI();
+            });
+
+            // Theme Toggle
+            document.getElementById('theme-toggle').addEventListener('click', () => {
+                state.theme = state.theme === 'light' ? 'dark' : 'light';
+                updateUI();
+            });
+            
+            document.getElementById('date').value = new Date().toISOString().substring(0, 10);
+            
+            // Expense Form Submission
+            document.getElementById('expense-form').addEventListener('submit', handleAddExpense);
+            
+            // Archive Button Click
+            document.getElementById('archive-button').addEventListener('click', handleArchiveMonth);
+            
+            updateUI();
+        }
+
+
+        /**
+         * 設置 Firebase 實時訂閱 (onSnapshot)
+         * 這是雲端同步的核心機制
+         */
+        function setupFirebaseSubscriptions() {
+            // 清除舊的訂閱
+            if (unsubscribers.length > 0) {
+                 unsubscribers.forEach(unsub => unsub());
+                 unsubscribers = [];
+            }
+            
+            // 只有在雲端模式且用戶已登入時才設置訂閱
+            if (isLocalRun || !state.userId) {
+                return;
+            }
+
+            const expensePath = `artifacts/${appId}/users/${state.userId}/expenses`;
+            const reportPath = `artifacts/${appId}/users/${state.userId}/monthlyReports`;
+
+            // 1. 訂閱 Expenses (支出紀錄)
+            const qExpenses = query(collection(db, expensePath));
+            const unsubExpenses = onSnapshot(qExpenses, (snapshot) => {
+                state.expenses = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                }));
+                // 排序邏輯 (基於 Firebase 的 createdAt)
+                state.expenses.sort((a, b) => {
+                    const dateA = new Date(a.date);
+                    const dateB = new Date(b.date);
+                    if (dateB.getTime() !== dateA.getTime()) {
+                        return dateB.getTime() - dateA.getTime();
+                    }
+                    const timeA = a.createdAt?.seconds || 0;
+                    const timeB = b.createdAt?.seconds || 0;
+                    return timeB - timeA;
+                });
+                updateUI();
+            }, (error) => {
+                console.error("Error fetching expenses:", error);
+            });
+
+            // 2. 訂閱 Reports (過往報告)
+            const qReports = query(collection(db, reportPath));
+            const unsubReports = onSnapshot(qReports, (snapshot) => {
+                state.reports = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                }));
+                state.reports.sort((a, b) => (new Date(b.month + '-01')) - (new Date(a.month + '-01')));
+                updateUI();
+            }, (error) => {
+                console.error("Error fetching reports:", error);
+            });
+
+            unsubscribers.push(unsubExpenses, unsubReports);
+        }
+
+        // Firebase Auth Listener (僅在雲端模式運行)
+        if (!isLocalRun) {
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    state.userId = user.uid;
+                } else {
+                    state.userId = null;
+                }
+                state.isAuthReady = true;
+                updateUI();
+                setupFirebaseSubscriptions(); // 認證完成後，開始同步資料
+            });
+        }
+
+
+        // Sign-in process
+        async function signIn() {
+            if (isLocalRun) {
+                // 本地開發模式：使用本地 ID 並載入 localStorage 資料
+                state.userId = localStorage.getItem('localUserId') || 'local-user-' + crypto.randomUUID();
+                localStorage.setItem('localUserId', state.userId);
+                state.isAuthReady = true; 
+                loadLocalData(); 
+                updateUI(); // 確保 UI 更新
+                return;
+            }
+            
+            // 雲端同步模式：使用 Firebase 登入
+            try {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                // onAuthStateChanged 會在登入成功後處理 state.userId 和 setupFirebaseSubscriptions()
+            } catch (error) {
+                console.error("Firebase Auth sign-in failed:", error);
+                // 登入失敗時也標記為已就緒，但 userId 為 null，讓 UI 顯示錯誤訊息
+                state.isAuthReady = true;
+                updateUI(); 
+            }
+        }
+        
+        // Entry Point
+        window.onload = function() {
+             const initialTheme = localStorage.getItem('theme') || 'light';
+             const initialLang = localStorage.getItem('lang') || 'zh';
+             state.theme = initialTheme;
+             state.lang = initialLang;
+             document.documentElement.classList.toggle('dark', initialTheme === 'dark');
+             
+             setupListeners();
+             signIn(); // 開始登入/初始化，這會決定是本地還是雲端同步
+        };
+
+    </script>
+</body>
+</html>
